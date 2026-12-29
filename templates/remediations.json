@@ -1,0 +1,47 @@
+{
+  "xss": {
+    "name": "Cross-Site Scripting (XSS)",
+    "cwe": "CWE-79",
+    "remediation": "Implement context-aware output encoding on all user-supplied input and enforce a strict Content-Security-Policy (CSP) header."
+  },
+  "sqli": {
+    "name": "SQL Injection (SQLi)",
+    "cwe": "CWE-89",
+    "remediation": "Use parameterized queries (prepared statements) for all database access and avoid dynamic string concatenation in SQL queries."
+  },
+  "idor": {
+    "name": "Insecure Direct Object Reference (IDOR)",
+    "cwe": "CWE-639",
+    "remediation": "Enforce server-side object-level authorization checks on every request to verify that the authenticated user owns or has permission to access the requested resource."
+  },
+  "ssrf": {
+    "name": "Server-Side Request Forgery (SSRF)",
+    "cwe": "CWE-918",
+    "remediation": "Validate and sanitize all user-supplied URLs against an allowlist of trusted domains and block requests to internal/private IP ranges."
+  },
+  "csrf": {
+    "name": "Cross-Site Request Forgery (CSRF)",
+    "cwe": "CWE-352",
+    "remediation": "Implement unpredictable anti-CSRF tokens for all state-changing requests and configure session cookies with SameSite=Strict or Lax."
+  },
+  "rce": {
+    "name": "Remote Code Execution (RCE)",
+    "cwe": "CWE-78",
+    "remediation": "Avoid passing user-controlled input directly to system shells or eval functions; use safe, parameterized APIs and strict allowlist input validation."
+  },
+  "lfi": {
+    "name": "Local File Inclusion / Path Traversal (LFI)",
+    "cwe": "CWE-22",
+    "remediation": "Avoid passing user input directly to filesystem APIs; use indirect file identifiers mapped on the server and normalize/validate resolved paths against a base directory."
+  },
+  "xxe": {
+    "name": "XML External Entity Injection (XXE)",
+    "cwe": "CWE-611",
+    "remediation": "Disable external entity resolution and DTD processing in all XML parsers used by the application."
+  },
+  "other": {
+    "name": "Custom Security Issue",
+    "cwe": "CWE-200",
+    "remediation": "Review the affected endpoint logic, apply strict server-side input validation, and enforce the principle of least privilege."
+  }
+}

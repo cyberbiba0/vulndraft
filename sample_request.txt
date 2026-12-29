@@ -1,0 +1,14 @@
+GET /manifest.webmanifest HTTP/2
+Host: example.com
+Sec-Ch-Ua-Platform: "Windows"
+User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36
+Sec-Ch-Ua: "Chromium";v="159", "Not/A)Brand";v="8"
+Sec-Ch-Ua-Mobile: ?0
+Accept: */*
+Sec-Fetch-Site: same-origin
+Sec-Fetch-Mode: cors
+Sec-Fetch-Dest: manifest
+Referer: https://example.com/
+Accept-Encoding: gzip, deflate, br
+Accept-Language: ar,en-US;q=0.9,en;q=0.8
+Priority: u=2
