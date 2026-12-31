@@ -48,6 +48,11 @@ ollama serve
 ollama pull qwen2.5:3b     # default model (~2 GB, CPU-friendly)
 ```
 
+## 📸 Preview
+
+![VulnDraft live-editable HTML report (PENTEST template)](assets/report_preview.png)
+
+
 ## ⚙️ CLI Flags
 
 | Flag | Purpose |
