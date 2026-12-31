@@ -132,6 +132,9 @@ python vulndraft.py --integrations-status
 | `__pycache__/` reappears | Harmless bytecode cache; already git-ignored. |
 | Pause after the CVSS questions | Normal: the local AI is drafting the Business Impact paragraph (20–60 s on CPU). |
 
+
+## Future plans & contribution targets: see [ROADMAP.md](ROADMAP.md).
+
 ## 📝 License
 
 MIT — see [LICENSE](LICENSE).
