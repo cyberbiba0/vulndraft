@@ -1,16 +1,20 @@
 # Send to VulnDraft - Burp context-menu bridge (legacy Extender API / Jython)
-# v1.2 - criterion 06 done the legacy-correct way:
-#   * unload hook via IExtensionStateListener / registerExtensionStateListener
-#     (legacy family name; extensionStateCleared() is its callback)
-#   * defensive import kept: loads even if a future build trims it
-#   * v1.1.2 gains preserved: daemon-thread send (05), Burp core networking (07),
-#     serialize-only untrusted bytes (03), single stringToBytes conversion
+# v1.3.1 - Jython-safe rewrite of v1.3 (concurrent.futures is Python-3-only):
+#   * single-thread java.util.concurrent executor + awaitTermination on unload
+#   * menu item hidden unless selectable HTTP messages exist (context guard)
+#   * invocation captured at menu creation and passed as argument (no race)
+#   * visible failure feedback via callbacks.issueAlert on error / non-200
+#   * v1.2 unload hook retained: IExtensionStateListener (defensive import)
 # Install: Burp > Extensions > Extensions settings > Python environment > jython jar
 #          Burp > Extensions > Installed > + > Select files > this file > Load
 # Usage:   run: python vulndraft.py --burp-listen
 #          then right-click any request > Send to VulnDraft
 import json
 import threading
+from functools import partial
+
+from java.util.concurrent import Executors, TimeUnit
+from java.lang import Runnable
 
 from burp import IBurpExtender, IContextMenuFactory
 from javax.swing import JMenuItem
@@ -31,37 +35,59 @@ else:
         pass
 
 
+class _SendTask(Runnable):
+    def __init__(self, ext, msg):
+        self._ext = ext
+        self._msg = msg
+
+    def run(self):
+        self._ext._send_selected(self._msg)
+
+
 class BurpExtender(IBurpExtender, IContextMenuFactory, _UnloadMixin):
     def registerExtenderCallbacks(self, callbacks):
         self._callbacks = callbacks
         self._helpers = callbacks.getHelpers()
         self._unload = threading.Event()
+        self._pool = Executors.newSingleThreadExecutor()
         callbacks.setExtensionName("VulnDraft Bridge")
         callbacks.registerContextMenuFactory(self)
         if IExtensionStateListener is not None:
             callbacks.registerExtensionStateListener(self)
         self._service = self._helpers.buildHttpService(LISTENER_HOST, LISTENER_PORT, False)
-        callbacks.printOutput("[VulnDraft Bridge] v1.2 loaded -> %s:%d (unload handler: %s)"
+        callbacks.printOutput("[VulnDraft Bridge] v1.3.1 loaded -> %s:%d (unload handler: %s)"
                               % (LISTENER_HOST, LISTENER_PORT,
                                  "on" if IExtensionStateListener is not None else "unavailable in this Burp build"))
 
     def createMenuItems(self, invocation):
-        self._invocation = invocation
-        return [JMenuItem("Send to VulnDraft", actionPerformed=self.on_menu_click)]
+        try:
+            msgs = invocation.getSelectedMessages()
+        except Exception:
+            return []
+        if not msgs or msgs[0].getRequest() is None:
+            return []
+        item = JMenuItem("Send to VulnDraft")
+        item.addActionListener(partial(self.on_menu_click, invocation))
+        return [item]
 
-    def on_menu_click(self, event):
-        worker = threading.Thread(target=self._send_selected)
-        worker.setDaemon(True)
-        worker.start()
+    def on_menu_click(self, invocation, event):
+        try:
+            msgs = invocation.getSelectedMessages()
+        except Exception:
+            msgs = None
+        if not msgs or msgs[0].getRequest() is None:
+            return
+        if self._unload.is_set():
+            return
+        try:
+            self._pool.execute(_SendTask(self, msgs[0]))
+        except Exception as exc:
+            self._callbacks.printError("[VulnDraft Bridge] submit failed: %s" % exc)
 
-    def _send_selected(self):
+    def _send_selected(self, msg):
         try:
             if self._unload.is_set():
                 return
-            messages = self._invocation.getSelectedMessages()
-            if not messages:
-                return
-            msg = messages[0]
             raw_req = self._helpers.bytesToString(msg.getRequest())
             raw_res = ""
             if msg.getResponse() is not None:
@@ -81,9 +107,17 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, _UnloadMixin):
                 status = self._helpers.analyzeResponse(resp.getResponse()).getStatusCode()
             self._callbacks.printOutput("[VulnDraft Bridge] sent %d bytes, listener replied HTTP %s"
                                         % (len(payload), status))
+            if status != 200:
+                self._callbacks.issueAlert("VulnDraft Bridge: listener replied HTTP %s (expected 200). Is the CLI still running?" % status)
         except Exception as exc:
             self._callbacks.printError("[VulnDraft Bridge] send failed: %s" % exc)
+            self._callbacks.issueAlert("VulnDraft Bridge: send failed. Start the companion CLI: python vulndraft.py --burp-listen")
 
     def extensionStateCleared(self):
         self._unload.set()
+        try:
+            self._pool.shutdown()
+            self._pool.awaitTermination(5, TimeUnit.SECONDS)
+        except Exception:
+            pass
         self._callbacks.printOutput("[VulnDraft Bridge] unloaded cleanly.")
