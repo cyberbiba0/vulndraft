@@ -20,4 +20,6 @@ Planned, not yet active. Contributions welcome — open an issue before starting
 - External Python dependencies — single-file stdlib-only promise.
 - Raw secrets inside reports or inside the repo.
 
-## - [ ] Easter egg: hidden flag `--love-me` prints: "sudo unnecessary — you are already root buddy ! " (v4.1, مزاجي تماماً)
+## Mood items (no deadlines, ever)
+
+- [ ] Easter egg: hidden flag `--love-me` prints: "sudo unnecessary — you are already root buddy!" (v4.1, مزاجي تماماً)
