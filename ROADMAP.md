@@ -19,3 +19,5 @@ Planned, not yet active. Contributions welcome — open an issue before starting
 - Cloud AI APIs — analysis stays local (privacy promise).
 - External Python dependencies — single-file stdlib-only promise.
 - Raw secrets inside reports or inside the repo.
+
+## - [ ] Easter egg: hidden flag `--love-me` prints: "sudo unnecessary — you are already root buddy ! " (v4.1, مزاجي تماماً)
