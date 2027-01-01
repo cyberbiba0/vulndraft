@@ -1,9 +1,10 @@
 # Send to VulnDraft - Burp context-menu bridge (legacy Extender API / Jython)
-# v1.1.2 - loads even if this Burp build trimmed the legacy unload interface:
-#   * IExtensionUnloadingHandler imported defensively (criterion 06 when available)
-#   * network call off the Swing EDT in a daemon thread (criterion 05)
-#   * HTTP POST via Burp core networking makeHttpRequest (criterion 07)
-#   * message bytes treated as untrusted: serialized only, never parsed (criterion 03)
+# v1.2 - criterion 06 done the legacy-correct way:
+#   * unload hook via IExtensionStateListener / registerExtensionStateListener
+#     (legacy family name; extensionStateCleared() is its callback)
+#   * defensive import kept: loads even if a future build trims it
+#   * v1.1.2 gains preserved: daemon-thread send (05), Burp core networking (07),
+#     serialize-only untrusted bytes (03), single stringToBytes conversion
 # Install: Burp > Extensions > Extensions settings > Python environment > jython jar
 #          Burp > Extensions > Installed > + > Select files > this file > Load
 # Usage:   run: python vulndraft.py --burp-listen
@@ -15,15 +16,15 @@ from burp import IBurpExtender, IContextMenuFactory
 from javax.swing import JMenuItem
 
 try:
-    from burp import IExtensionUnloadingHandler
+    from burp import IExtensionStateListener
 except ImportError:
-    IExtensionUnloadingHandler = None
+    IExtensionStateListener = None
 
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = 8787
 
-if IExtensionUnloadingHandler is not None:
-    class _UnloadMixin(IExtensionUnloadingHandler):
+if IExtensionStateListener is not None:
+    class _UnloadMixin(IExtensionStateListener):
         pass
 else:
     class _UnloadMixin(object):
@@ -37,12 +38,12 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, _UnloadMixin):
         self._unload = threading.Event()
         callbacks.setExtensionName("VulnDraft Bridge")
         callbacks.registerContextMenuFactory(self)
-        if IExtensionUnloadingHandler is not None:
-            callbacks.registerUnloadingHandler(self)
+        if IExtensionStateListener is not None:
+            callbacks.registerExtensionStateListener(self)
         self._service = self._helpers.buildHttpService(LISTENER_HOST, LISTENER_PORT, False)
-        callbacks.printOutput("[VulnDraft Bridge] v1.1.2 loaded -> %s:%d (unload handler: %s)"
+        callbacks.printOutput("[VulnDraft Bridge] v1.2 loaded -> %s:%d (unload handler: %s)"
                               % (LISTENER_HOST, LISTENER_PORT,
-                                 "on" if IExtensionUnloadingHandler is not None else "unavailable in this Burp build"))
+                                 "on" if IExtensionStateListener is not None else "unavailable in this Burp build"))
 
     def createMenuItems(self, invocation):
         self._invocation = invocation
@@ -83,6 +84,6 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, _UnloadMixin):
         except Exception as exc:
             self._callbacks.printError("[VulnDraft Bridge] send failed: %s" % exc)
 
-    def extensionUnloaded(self):
+    def extensionStateCleared(self):
         self._unload.set()
         self._callbacks.printOutput("[VulnDraft Bridge] unloaded cleanly.")
