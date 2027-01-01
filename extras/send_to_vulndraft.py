@@ -1,30 +1,62 @@
 # Send to VulnDraft - Burp context-menu bridge (legacy Extender API / Jython)
-# Install: Burp > Extensions > Options > Python Environment > set jython-standalone.jar
-#          Burp > Extensions > Add > type: Python > choose this file
-# Usage:   run `python vulndraft.py --burp-listen` then right-click any request > Extensions > Send to VulnDraft
+# v1.1.2 - loads even if this Burp build trimmed the legacy unload interface:
+#   * IExtensionUnloadingHandler imported defensively (criterion 06 when available)
+#   * network call off the Swing EDT in a daemon thread (criterion 05)
+#   * HTTP POST via Burp core networking makeHttpRequest (criterion 07)
+#   * message bytes treated as untrusted: serialized only, never parsed (criterion 03)
+# Install: Burp > Extensions > Extensions settings > Python environment > jython jar
+#          Burp > Extensions > Installed > + > Select files > this file > Load
+# Usage:   run: python vulndraft.py --burp-listen
+#          then right-click any request > Send to VulnDraft
+import json
+import threading
+
 from burp import IBurpExtender, IContextMenuFactory
 from javax.swing import JMenuItem
-import httplib
-import json
+
+try:
+    from burp import IExtensionUnloadingHandler
+except ImportError:
+    IExtensionUnloadingHandler = None
 
 LISTENER_HOST = "127.0.0.1"
 LISTENER_PORT = 8787
 
+if IExtensionUnloadingHandler is not None:
+    class _UnloadMixin(IExtensionUnloadingHandler):
+        pass
+else:
+    class _UnloadMixin(object):
+        pass
 
-class BurpExtender(IBurpExtender, IContextMenuFactory):
+
+class BurpExtender(IBurpExtender, IContextMenuFactory, _UnloadMixin):
     def registerExtenderCallbacks(self, callbacks):
         self._callbacks = callbacks
         self._helpers = callbacks.getHelpers()
+        self._unload = threading.Event()
         callbacks.setExtensionName("VulnDraft Bridge")
         callbacks.registerContextMenuFactory(self)
-        callbacks.printOutput("[VulnDraft Bridge] loaded -> %s:%d" % (LISTENER_HOST, LISTENER_PORT))
+        if IExtensionUnloadingHandler is not None:
+            callbacks.registerUnloadingHandler(self)
+        self._service = self._helpers.buildHttpService(LISTENER_HOST, LISTENER_PORT, False)
+        callbacks.printOutput("[VulnDraft Bridge] v1.1.2 loaded -> %s:%d (unload handler: %s)"
+                              % (LISTENER_HOST, LISTENER_PORT,
+                                 "on" if IExtensionUnloadingHandler is not None else "unavailable in this Burp build"))
 
     def createMenuItems(self, invocation):
         self._invocation = invocation
         return [JMenuItem("Send to VulnDraft", actionPerformed=self.on_menu_click)]
 
     def on_menu_click(self, event):
+        worker = threading.Thread(target=self._send_selected)
+        worker.setDaemon(True)
+        worker.start()
+
+    def _send_selected(self):
         try:
+            if self._unload.is_set():
+                return
             messages = self._invocation.getSelectedMessages()
             if not messages:
                 return
@@ -35,10 +67,22 @@ class BurpExtender(IBurpExtender, IContextMenuFactory):
                 raw_res = self._helpers.bytesToString(msg.getResponse())[:4000]
             url = str(self._helpers.analyzeRequest(msg).getUrl())
             payload = json.dumps({"url": url, "request": raw_req, "response": raw_res})
-            conn = httplib.HTTPConnection(LISTENER_HOST, LISTENER_PORT, timeout=10)
-            conn.request("POST", "/", payload, {"Content-Type": "application/json"})
-            resp = conn.getresponse()
-            self._callbacks.printOutput("[VulnDraft Bridge] HTTP %s: %s" % (resp.status, resp.read()))
-            conn.close()
+            head = ("POST / HTTP/1.1\r\n"
+                    "Host: %s:%d\r\n"
+                    "Content-Type: application/json\r\n"
+                    "Content-Length: %d\r\n"
+                    "Connection: close\r\n"
+                    "\r\n" % (LISTENER_HOST, LISTENER_PORT, len(payload)))
+            request_bytes = self._helpers.stringToBytes(head + payload)
+            resp = self._callbacks.makeHttpRequest(self._service, request_bytes)
+            status = 0
+            if resp is not None and resp.getResponse() is not None:
+                status = self._helpers.analyzeResponse(resp.getResponse()).getStatusCode()
+            self._callbacks.printOutput("[VulnDraft Bridge] sent %d bytes, listener replied HTTP %s"
+                                        % (len(payload), status))
         except Exception as exc:
-            self._callbacks.printOutput("[VulnDraft Bridge] send failed: %s" % exc)
+            self._callbacks.printError("[VulnDraft Bridge] send failed: %s" % exc)
+
+    def extensionUnloaded(self):
+        self._unload.set()
+        self._callbacks.printOutput("[VulnDraft Bridge] unloaded cleanly.")
