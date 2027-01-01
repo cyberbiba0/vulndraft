@@ -50,7 +50,7 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, _UnloadMixin):
         self._helpers = callbacks.getHelpers()
         self._unload = threading.Event()
         self._pool = Executors.newSingleThreadExecutor()
-        callbacks.setExtensionName("VulnDraft Bridge")
+        callbacks.setExtensionName("VulnDraft Bridge — AI-Assisted Bug Bounty Report Builder")
         callbacks.registerContextMenuFactory(self)
         if IExtensionStateListener is not None:
             callbacks.registerExtensionStateListener(self)
